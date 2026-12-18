@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}tgreader{% endblock %}</title>
+  <link rel="icon" href="{{ asset_url('favicon.svg') }}" type="image/svg+xml">
+  <link rel="icon" href="{{ asset_url('favicon-32.png') }}" type="image/png" sizes="32x32">
+  {# Home-screen bookmark on iPhone. Deliberately no apple-mobile-web-app-capable:
+     standalone mode has no swipe-back gesture, which the phone layout relies on. #}
+  <link rel="apple-touch-icon" href="{{ asset_url('apple-touch-icon.png') }}">
+  <meta name="apple-mobile-web-app-title" content="tgreader">
+  <link rel="stylesheet" href="{{ asset_url('app.css') }}">
+</head>
+<body class="{% block body_class %}{% endblock %}">
+{#
+  Classic three-column reader shell: navigation | feed | post body.
+  System screens (settings, health, diagnostics) extend _system.html instead,
+  which sets `is-system` here and spans columns 2+3 -- the reader column is
+  only for reading posts.
+
+  The reader column is populated by a fragment fetch (see app.js), and `/read/{id}`
+  stays a complete page for deep links and sequential read mode. Both render the
+  same `_reader_body.html` partial, so they cannot drift apart.
+#}
+<div class="shell{% block shell_class %}{% endblock %}">
+
+  {# Phone only (hidden on desktop by CSS): menu button + current screen title.
+     The navigation column below becomes a slide-in drawer opened from here. #}
+  <header class="topbar">
+    <button class="topbar-menu" type="button" aria-controls="nav" aria-expanded="false" aria-label="Open menu">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      <span class="topbar-badge" data-unread-total-badge hidden></span>
+    </button>
+    <span class="topbar-title" id="topbar-title">reader</span>
+  </header>
+  <div class="nav-backdrop" data-nav-close></div>
+
+  {# ---------------------------------------------------------- 1. navigation #}
+  <aside class="col-nav" id="nav">
+    <a class="brand" href="/" data-nav>
+      <span class="brand-mark">tg</span>
+      <span class="brand-name">reader</span>
+    </a>
+
+    <nav class="nav-scroll">
+      <div class="nav-group">
+        <a class="nav-item {% if active is defined and not active.unread and not active.starred and not active.folder and not active.tag and not active.channel and not active.q and not active.view %}is-active{% endif %}"
+           href="/" data-nav>All posts</a>
+        {# Only the unscoped Unread / Starred views: a folder or channel filtered
+           the same way keeps its own highlight. #}
+        {% set unscoped = active is defined and not active.folder and not active.tag and not active.channel and not active.q %}
+        <a class="nav-item {% if unscoped and active.unread %}is-active{% endif %}"
+           href="/?unread=1" data-nav>Unread <span class="pill" data-unread-total>{{ stats.unread }}</span></a>
+        <a class="nav-item {% if unscoped and active.starred %}is-active{% endif %}"
+           href="/?starred=1" data-nav>Starred <span class="pill" data-starred-total
+           {% if not stats.starred %}hidden{% endif %}>{{ stats.starred }}</span></a>
+        <a class="nav-item {% if active is defined and active.view == 'health' %}is-active{% endif %}"
+           href="/health" data-nav>Channel health</a>
+        <a class="nav-item {% if active is defined and active.view == 'digest' %}is-active{% endif %}"
+           href="/digest" data-nav>Daily digest</a>
+      </div>
+
+      {#
+        One list: every folder first (A-Z), each expandable to the channels in
+        it, then the channels that are in no folder (A-Z). A channel in two
+        folders appears in both. The caret expands a folder; its name still
+        opens the folder's combined feed. Folders start open, and the ones you
+        close stay closed (per browser, app.js), re-applied on nav swaps.
+      #}
+      {% macro channel_link(c, nested=false) %}
+        <a class="nav-item nav-channel{% if nested %} nav-sub-item{% endif %}{% if active is defined and active.channel == c.handle %} is-active{% endif %}"
+           href="/?channel={{ c.handle }}" data-nav>
+          <img class="avatar" src="{{ c.photo_url or '/static/avatar-placeholder.svg' }}"
+               alt="" width="22" height="22" loading="lazy"
+               onerror="this.src='/static/avatar-placeholder.svg'">
+          <span class="chan-text">
+            <span class="chan-title">{% if c.starred %}<span class="fav" title="Favorite channel">♥</span>{% endif %}{{ c.title }}</span>
+            <span class="chan-handle">@{{ c.handle }}</span>
+          </span>
+          <span class="pill" data-unread-channel="{{ c.handle }}" {% if not c.unread %}hidden{% endif %}>{{ c.unread }}</span>
+        </a>
+      {% endmacro %}
+      {% set in_folder = folder_members.values() | sum(start=[]) %}
+      <div class="nav-group">
+        <div class="nav-label nav-label-row">
+          <span>Channels</span>
+          <a class="nav-add" href="/add" data-nav title="Add a channel">+</a>
+        </div>
+        {% for f in folders | sort(attribute='name') %}
+          {% set members = folder_members.get(f.slug, []) %}
+          <div class="nav-folder" data-folder-slug="{{ f.slug }}">
+            <div class="nav-folder-row">
+              <button class="nav-caret" type="button" aria-expanded="{{ 'true' if members else 'false' }}"
+                      aria-controls="nav-sub-{{ f.slug }}" {% if not members %}disabled{% endif %}
+                      title="{% if members %}Hide channels{% else %}No channels in this folder{% endif %}">
+                <span aria-hidden="true">›</span>
+              </button>
+              <a class="nav-item {% if active is defined and active.folder == f.slug %}is-active{% endif %}"
+                 href="/?folder={{ f.slug }}" data-nav>
+                {# No '▸' placeholder here: the caret already reads as one. #}
+                <span>{% if f.icon %}{{ f.icon }} {% endif %}{{ f.name }}</span>
+                <span class="pill" data-unread-folder="{{ f.slug }}" {% if not f.unread %}hidden{% endif %}>{{ f.unread }}</span>
+              </a>
+            </div>
+            <div class="nav-sub" id="nav-sub-{{ f.slug }}" {% if not members %}hidden{% endif %}>
+              {% for c in channels | sort(attribute='title') if c.handle in members %}
+                {{ channel_link(c, nested=true) }}
+              {% endfor %}
+            </div>
+          </div>
+        {% endfor %}
+        {% for c in channels | sort(attribute='title') if c.handle not in in_folder %}
+          {{ channel_link(c) }}
+        {% endfor %}
+        {% if not channels %}<a class="nav-item nav-empty" href="/add" data-nav>Add a channel…</a>{% endif %}
+        {# Without any folder there is no other hint that folders exist. #}
+        {% if not folders %}<a class="nav-item nav-empty" href="/manage#folders" data-nav>Create a folder…</a>{% endif %}
+      </div>
+
+      {% if tags %}
+      <div class="nav-group">
+        <div class="nav-label">Tags</div>
+        <div class="tag-cloud">
+          {% for t in tags %}
+            <a class="tag {% if active is defined and active.tag == t.slug %}is-active{% endif %}"
+               href="/?tag={{ t.slug }}" data-nav>{{ t.name }}</a>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+    </nav>
+
+    <div class="nav-foot">
+      <a class="nav-item {% if active is defined and active.view in ('manage', 'add', 'digest-settings') %}is-active{% endif %}"
+         href="/manage" data-nav><span>Settings</span></a>
+      <a class="nav-item {% if active is defined and active.view == 'diagnostics' %}is-active{% endif %}"
+         href="/diagnostics" data-nav><span>Diagnostics</span></a>
+    </div>
+  </aside>
+
+  {# ---------------------------------------------------------- 2. post feed #}
+  <section class="col-feed" id="feed-col">
+    {% block feed %}{% endblock %}
+  </section>
+
+  {# ------------------------------------------------------ 3. post body #}
+  <section class="col-reader" id="reader-col">
+    {% block reader %}
+      <div class="reader-empty">
+        <p>Select a post to read it here.</p>
+      </div>
+    {% endblock %}
+  </section>
+
+</div>
+<script src="{{ asset_url('app.js') }}"></script>
+</body>
+</html>

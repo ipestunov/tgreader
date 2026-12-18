@@ -1,0 +1,137 @@
+{% extends "_system.html" %}
+{% block title %}Digest settings · tgreader{% endblock %}
+
+{% block heading %}Digest settings{% endblock %}
+{% block sub %}
+  What the daily digest picks, how big it gets, and which model writes it.
+  Changes apply from the next generation; no restart needed. Defaults come
+  from .env{% if overridden %} — {{ overridden | length }} value(s) are set here{% endif %}.
+{% endblock %}
+
+{% block system %}
+{# One form for everything: a save validates and stores all fields at once,
+   so the page never holds a half-applied state. #}
+<form class="settings-form" data-digest-settings>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Size</h2></div>
+    <div class="settings-grid">
+      <label for="ds-max-stories">Stories on the page, max</label>
+      <input id="ds-max-stories" name="max_stories" type="number" required
+             min="{{ limits.max_stories[0] }}" max="{{ limits.max_stories[1] }}" value="{{ s.max_stories }}">
+      <p class="hint">The model keeps the most important ones. Posts it leaves out still land in «Прочее из ленты».</p>
+
+      <label for="ds-max-total">Posts from regular channels, max</label>
+      <input id="ds-max-total" name="max_nonstarred_total" type="number" required
+             min="{{ limits.max_nonstarred_total[0] }}" max="{{ limits.max_nonstarred_total[1] }}" value="{{ s.max_nonstarred_total }}">
+      <p class="hint">Posts of ♥ channels are always included and don't count here. 0 makes the digest ♥-only.</p>
+
+      <label for="ds-max-per-channel">Per regular channel, max</label>
+      <input id="ds-max-per-channel" name="max_per_channel" type="number" required
+             min="{{ limits.max_per_channel[0] }}" max="{{ limits.max_per_channel[1] }}" value="{{ s.max_per_channel }}">
+      <p class="hint">Keeps one loud channel from filling the page.</p>
+
+      <label for="ds-keywords">Keywords</label>
+      <input id="ds-keywords" name="keywords" type="text" value="{{ s.keywords }}"
+             placeholder="comma, separated, words" autocomplete="off">
+      <p class="hint">A post containing any of them is picked even with low views. Case-insensitive.</p>
+    </div>
+
+    <p class="hint settings-preview">
+      Right now today's window ({{ preview.window[0][:16] | replace('T', ' ') }} → {{ preview.window[1][11:16] }} UTC)
+      would pick <b>{{ preview.count }}</b> post(s) from {{ preview.channels | length }} channel(s)
+      {%- if preview.reasons %}:
+        {% for reason, n in preview.reasons.items() %}{{ reason_labels.get(reason, reason) }} {{ n }}{% if not loop.last %} · {% endif %}{% endfor %}
+      {%- endif %}.
+      Saved settings only; reload after saving to recount.
+    </p>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Model</h2></div>
+    <div class="settings-grid">
+      <label for="ds-provider">Provider</label>
+      <select id="ds-provider" name="provider">
+        {% for name, p in providers.items() %}
+        <option value="{{ name }}" {% if s.provider == name %}selected{% endif %}>
+          {{ p.label }}{% if not p.has_key %} — {{ p.key_env }} missing in .env{% endif %}
+        </option>
+        {% endfor %}
+      </select>
+      <p class="hint">Without a working key the digest is still built, just grouped by channel instead of by story.</p>
+
+      <label for="ds-model">Model</label>
+      <input id="ds-model" name="model" type="text" value="{{ s.model }}" list="ds-model-hints"
+             placeholder="model id" autocomplete="off" spellcheck="false">
+      <p class="hint">Any id the provider serves. OpenCode Go: without the «opencode-go/» prefix. OpenRouter: «vendor/model».</p>
+      {# Hints for the selected provider only; app.js swaps them on change. #}
+      <datalist id="ds-model-hints">
+        {% for m in providers[s.provider].models %}<option value="{{ m }}">{% endfor %}
+      </datalist>
+      <script type="application/json" id="ds-model-catalog">{{ providers | tojson }}</script>
+
+      <label for="ds-temperature">Temperature</label>
+      <input id="ds-temperature" name="temperature" type="number" step="0.1" min="0" max="1.5" value="{{ s.temperature }}">
+      <p class="hint">Low keeps headlines factual. 0.2 is the tested value.</p>
+
+      <label for="ds-max-tokens">Token budget</label>
+      <input id="ds-max-tokens" name="max_tokens" type="number" step="1000"
+             min="{{ limits.max_tokens[0] }}" max="{{ limits.max_tokens[1] }}" value="{{ s.max_tokens }}">
+      <p class="hint">Reasoning models think inside this budget; too small and the reply comes back empty.</p>
+
+      <label for="ds-instructions">Extra instructions</label>
+      <textarea id="ds-instructions" name="instructions" rows="3" maxlength="{{ instructions_max }}"
+                placeholder="e.g. Заголовки короче. Рекламу и розыгрыши не включать.">{{ s.instructions }}</textarea>
+      <p class="hint">Appended to the prompt as wishes; they can't change the reply format.</p>
+    </div>
+    <div class="card-actions">
+      <button class="btn btn-sm" type="button" data-digest-check-model>Check model</button>
+      <span class="add-msg" id="ds-check-msg" role="status"></span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Schedule</h2></div>
+    <div class="settings-grid">
+      <label for="ds-enabled">Generate automatically</label>
+      <input id="ds-enabled" name="enabled" type="checkbox" {% if s.enabled %}checked{% endif %}>
+      <p class="hint">Off: the digest only appears when you press Generate now.</p>
+
+      <label for="ds-hour">Hour (UTC)</label>
+      <input id="ds-hour" name="hour" type="number" required
+             min="{{ limits.hour[0] }}" max="{{ limits.hour[1] }}" value="{{ s.hour }}">
+      <p class="hint">The digest covers the 24 hours ending at this hour. Yerevan is UTC+4: 16 → 20:00.</p>
+    </div>
+  </section>
+
+  <div class="settings-actions">
+    <button class="btn btn-primary" type="submit">Save</button>
+    <button class="btn btn-sm" type="button" data-digest-settings-reset
+            {% if not overridden %}disabled{% endif %}>Reset to .env defaults</button>
+    <span class="add-msg" id="ds-msg" role="status"></span>
+  </div>
+</form>
+
+{% if recent %}
+<section class="panel">
+  <div class="panel-head"><h2>Recent runs</h2></div>
+  <table class="table">
+    <thead><tr><th>Day</th><th>Posts</th><th>Stories</th><th>Model</th></tr></thead>
+    <tbody>
+      {% for r in recent %}
+      <tr>
+        <td><a href="/digest/{{ r.run_date }}" data-nav>{{ r.run_date }}</a></td>
+        <td>{{ r.post_count }}</td>
+        <td>{{ r.stories if r.stories is not none else '' }}</td>
+        <td>
+          {% if r.model == 'fallback' %}<span class="status status-failed">no model</span>
+            {% if r.llm_error %}<div class="hint">{{ r.llm_error }}</div>{% endif %}
+          {% else %}{{ r.model or '' }}{% if r.provider %} <span class="muted">· {{ r.provider }}</span>{% endif %}{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}

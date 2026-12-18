@@ -1,0 +1,12 @@
+{#
+  Settings tab strip. Rendered on every settings page so the current section is
+  always visible. `active.view` is set by each route.
+#}
+{% set view = active.view if active is defined and active.view else '' %}
+<nav class="tabs">
+  <a class="tab {% if view == 'manage' %}is-active{% endif %}" href="/manage" data-nav>Channels</a>
+  <a class="tab {% if view == 'add' %}is-active{% endif %}" href="/add" data-nav>Add channel</a>
+  <a class="tab {% if view == 'health' %}is-active{% endif %}" href="/health" data-nav>Health</a>
+  <a class="tab {% if view == 'digest-settings' %}is-active{% endif %}" href="/digest/settings" data-nav>Digest</a>
+  <a class="tab {% if view == 'diagnostics' %}is-active{% endif %}" href="/diagnostics" data-nav>Diagnostics</a>
+</nav>

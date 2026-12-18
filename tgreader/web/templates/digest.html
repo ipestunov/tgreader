@@ -1,0 +1,103 @@
+{% extends "_system.html" %}
+{% block title %}Daily digest · tgreader{% endblock %}
+{% block heading %}Daily digest{% endblock %}
+{% block sub %}
+  {% if digest %}
+    {{ render.title or 'Дайджест' }} — {{ digest.post_count }} posts from {{ digest.channel_count }} channels,
+    generated {{ ts(digest.created_at, "datetime-tz") }}{% if render.model and render.model != 'empty' %} · {{ render.model }}{% endif %}.
+    A new one lands daily at {{ hour }}:00 UTC.
+  {% else %}
+    One page a day: every post of a ♥ channel, and the standout posts of the rest —
+    above their channel's own median views, carrying a link, or matching a keyword.
+    Generates daily at {{ hour }}:00 UTC.
+  {% endif %}
+{% endblock %}
+
+{% block system %}
+{% if digest and digest.run_date != today %}
+{# The latest view can sit on yesterday's digest all morning until the
+   scheduled run lands; that must be said, or "Generate now" reads as broken
+   while it silently rebuilds the wrong (previous) day. #}
+<div class="notice">
+  Today's digest ({{ today }}) hasn't been generated yet -- it lands by
+  itself after {{ hour }}:00 UTC. Generate now builds it early, for the day
+  so far.
+</div>
+{% endif %}
+<div class="digest-actions">
+  {# No date on the latest view: the button targets TODAY, never the shown
+     row's date (which is yesterday's until the day's run exists). #}
+  <button class="btn btn-sm btn-primary" type="button" data-digest-generate
+          {% if requested_date %}data-date="{{ requested_date }}"{% endif %}>Generate now</button>
+  {% if digest %}
+  <button class="btn btn-sm" type="button" data-digest-read data-date="{{ digest.run_date }}">Mark digest posts read</button>
+  {% endif %}
+  <a class="btn btn-sm" href="/digest/settings" data-nav>Settings</a>
+</div>
+
+{% if dates %}
+<div class="digest-dates">
+  <a class="pill-link{% if not requested_date %} is-active{% endif %}" href="/digest" data-nav>latest</a>
+  {% for d in dates %}
+  <a class="pill-link{% if requested_date == d.run_date %} is-active{% endif %}" href="/digest/{{ d.run_date }}" data-nav>{{ d.run_date }}</a>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if not digest %}
+<div class="empty">
+  <p>No digest{% if requested_date %} for {{ requested_date }}{% endif %} yet.</p>
+  <p class="sub">Generate now, or wait for the daily run at {{ hour }}:00 UTC.</p>
+</div>
+{% else %}
+  {% for section in render.sections %}
+  <section class="panel">
+    <h2 class="digest-section-title">{{ section.title }}</h2>
+    {% for story in section.stories %}
+    {# Badges: the union of the reasons its posts were selected for. #}
+    {% set ns = namespace(seen=[]) %}
+    {% for pid in story.post_ids %}{% set p = posts_by_id.get(pid) %}
+      {% if p and p.reason not in ns.seen %}{% set ns.seen = ns.seen + [p.reason] %}{% endif %}
+    {% endfor %}
+    <article class="digest-story">
+      <h3 class="digest-headline">
+        <span class="digest-type" title="{{ story.type }}">{{ type_emoji.get(story.type, '📰') }}</span>
+        {{ story.headline }}
+      </h3>
+      {% if ns.seen %}
+      <div class="digest-meta">
+        {% for reason in ns.seen %}
+        <span class="digest-reason" title="{{ reason }}">{{ reason_labels.get(reason, reason) }}</span>
+        {% endfor %}
+      </div>
+      {% endif %}
+      <div class="digest-sources">
+        {% for pid in story.post_ids %}{% set p = posts_by_id.get(pid) %}{% if p %}
+        {# A source opens the post over the digest via openPost() -- the same
+           in-place flow feed rows use. A data-nav link would swap columns
+           without adding `reader-open`, and on a phone the post column stays
+           display:none: you tap a story, the URL changes, nothing appears. #}
+        {% set state = 'read' if p.read_at is not none else 'unread' %}
+        <span class="digest-source is-{{ state }}" data-digest-post="{{ p.id }}" title="{{ state | capitalize }}"
+              data-open="{{ p.id }}" tabindex="0" role="button">
+          <img class="avatar avatar-sm" src="{{ p.photo_url or '/static/avatar-placeholder.svg' }}"
+               alt="" width="16" height="16" loading="lazy"
+               onerror="this.src='/static/avatar-placeholder.svg'">
+          <span>{{ p.title }}</span>
+        </span>
+        <a class="digest-tme is-{{ state }}" data-digest-post="{{ p.id }}" title="{{ state | capitalize }}"
+           href="{{ p.post_url }}" target="_blank" rel="noopener">t.me</a>
+        {% endif %}{% endfor %}
+        {% if story.external %}<a class="digest-ext" href="{{ story.external }}" target="_blank" rel="noopener">↗ external</a>{% endif %}
+      </div>
+    </article>
+    {% endfor %}
+  </section>
+  {% else %}
+  <div class="empty">
+    <p>Nothing worth a story in this window.</p>
+    <p class="sub">Every post of a ♥ channel still lands here when there is one.</p>
+  </div>
+  {% endfor %}
+{% endif %}
+{% endblock %}

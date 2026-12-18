@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{#
+  Layout for system screens: Channels, Add channel, Health, Diagnostics.
+
+  These used to be rendered two different ways: /manage drew the tab strip
+  inside column 2, while the other three put `{% include "_tabs.html" %}`
+  outside any block -- which Jinja silently discards in a child template -- and
+  /add and /diagnostics also filled the reader column. Every system screen now
+  goes through this one layout, so they all look the same whether reached from
+  the nav, a tab, or a reload, and none of them uses the reader column.
+#}
+{% block shell_class %} is-system{% endblock %}
+
+{% block feed %}
+<div class="system">
+  <header class="feed-head system-head">
+    <h1>{% block heading %}{% endblock %}</h1>
+    <p class="feed-sub">{% block sub %}{% endblock %}</p>
+  </header>
+  {% include "_tabs.html" %}
+  <div class="system-body">
+    {% block system %}{% endblock %}
+  </div>
+</div>
+{% endblock %}
+
+{% block reader %}{% endblock %}

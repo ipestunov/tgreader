@@ -1,0 +1,113 @@
+{#
+  The post body, shared by the `/read/{id}/fragment` route (3-column shell) and
+  the full `/read/{id}` page (deep links, sequential read mode). One partial, so
+  the two can never drift.
+
+  Media note: `/media/{post_id}/{index}` returns bytes only if already cached.
+  On a miss it enqueues a fetch for the WORKER and answers 404, and app.js
+  retries -- because the web tier must never hold a Telegram client (a session
+  file is not safe for concurrent use, and a second client invalidates the auth
+  key). The `data-media` attributes drive that retry.
+#}
+<article class="reader" data-post-id="{{ post.id }}">
+
+  <a class="btn btn-sm reader-back" href="/?channel={{ post.handle }}" data-nav>&larr; Feed</a>
+
+  <header class="reader-head">
+    <a class="reader-channel" href="/?channel={{ post.handle }}" data-nav>
+      <img class="avatar avatar-lg" src="{{ channel.photo_url or '/static/avatar-placeholder.svg' }}"
+           alt="" width="36" height="36"
+           onerror="this.src='/static/avatar-placeholder.svg'">
+      <span>
+        <span class="reader-title">{{ channel.title or post.handle }}</span>
+        <span class="reader-meta">@{{ post.handle }}</span>
+      </span>
+    </a>
+    <div class="reader-actions">
+      {# Stars this post; favoriting the channel is on its settings card. #}
+      <button class="btn btn-star {% if post.is_starred %}is-on{% endif %}"
+              data-star-post="{{ post.id }}" data-on="{{ 'true' if post.is_starred else 'false' }}"
+              title="Star this post to keep it in Starred (s)">
+        {% if post.is_starred %}★ Starred{% else %}☆ Star{% endif %}
+      </button>
+      <a class="btn" href="{{ post.post_url }}" target="_blank" rel="noopener">Open in Telegram</a>
+    </div>
+  </header>
+
+  {{ ts(post.date, "datetime-tz", cls="reader-date") }}
+
+  {# `html_safe` is sanitized in row_to_post (see tgreader/sanitize.py) -- post
+     HTML is rebuilt from arbitrary channel text, so it is never emitted raw.
+     Falls back to plain text when there is nothing safe to render. #}
+  {% if post.html_safe %}
+    <div class="reader-text reader-html">{{ post.html_safe | safe }}</div>
+  {% elif post.text %}
+    <div class="reader-text">{{ post.text }}</div>
+  {% endif %}
+
+  {# ---- media ----
+     For a Rich Text post the text holds `figure.rich-media[data-rich-index]`
+     placeholders; app.js moves each figure below into its place, so photos
+     sit inside the article. Without JS they stay here, after the text. #}
+  {% if post.media %}
+    <div class="reader-media">
+      {% for item in post.media %}
+        {% if item.type in ('photo', 'video', 'audio', 'document', 'voice', 'gif') %}
+          {% set mi = loop.index0 %}
+          {% set is_video = item.type in ('video', 'gif') %}
+          <figure class="media-item {% if is_video %}is-idle{% endif %}"
+                  data-media
+                  data-post-id="{{ post.id }}"
+                  data-index="{{ mi }}"
+                  data-kind="{{ item.type }}"
+                  data-mime="{{ item.mime or '' }}"
+                  {% if is_video %}data-on-click{% endif %}>
+            {#
+              No `src` in the markup: the element would request /media before
+              the bytes exist, flash a broken-image icon, and race app.js's own
+              poll. app.js sets `src` once the worker has cached the file.
+            #}
+            {% if item.type == 'photo' %}
+              <img alt="" data-src="/media/{{ post.id }}/{{ mi }}">
+            {% elif is_video %}
+              {# Videos can be hundreds of MB and every byte goes through the
+                 worker's Telegram session, so nothing is fetched until asked. #}
+              <button class="btn media-load" type="button">
+                &#9654; Load video
+                {%- if item.duration %} · {{ '%d:%02d'|format((item.duration // 60)|int, (item.duration % 60)|int) }}{% endif %}
+                {%- if item.size %} · {{ item.size | humanize_size }}{% endif %}
+              </button>
+              <video controls preload="metadata" playsinline hidden
+                     data-src="/media/{{ post.id }}/{{ mi }}"></video>
+            {% else %}
+              <audio controls preload="metadata" data-src="/media/{{ post.id }}/{{ mi }}"></audio>
+            {% endif %}
+            <figcaption class="media-status">{% if not is_video %}loading&hellip;{% endif %}</figcaption>
+          </figure>
+        {% elif item.type == 'unsupported' %}
+          <p class="unsupported">This post has content the reader can’t display yet.
+            <a href="{{ post.post_url }}" target="_blank" rel="noopener">Open in Telegram</a></p>
+        {% elif item.type == 'link_preview' %}
+          <a class="link-preview" href="{{ item.url }}" target="_blank" rel="noopener">
+            {% if item.title %}<strong>{{ item.title }}</strong>{% endif %}
+            <span class="link-site">{{ item.site or item.url }}</span>
+          </a>
+        {% endif %}
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  {% if post.links %}
+    <div class="reader-links">
+      {% for link in post.links %}
+        <a href="{{ link }}" target="_blank" rel="noopener" class="ext-link">{{ link }}</a>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  {# ---- navigation between posts ---- #}
+  <nav class="reader-nav">
+    {% if prev %}<a class="btn" href="/read/{{ prev.id }}" data-open="{{ prev.id }}">&larr; Previous</a>{% endif %}
+    {% if next %}<a class="btn" href="/read/{{ next.id }}" data-open="{{ next.id }}">Next &rarr;</a>{% endif %}
+  </nav>
+</article>

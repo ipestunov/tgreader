@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{# Folder/tag headings show the display name, not the slug in the URL. #}
+{% set folder_obj = (folders | selectattr('slug', 'equalto', active.folder) | first) if active.folder else none %}
+{% set tag_obj = (tags | selectattr('slug', 'equalto', active.tag) | first) if active.tag else none %}
+{% set folder_label = folder_obj.name if folder_obj else active.folder %}
+{% set tag_label = tag_obj.name if tag_obj else active.tag %}
+{# The All / Unread / Starred switch keeps the current scope and only flips the filter. #}
+{% set scope_param = ('folder=' ~ active.folder | urlencode) if active.folder
+                else ('tag=' ~ active.tag | urlencode) if active.tag
+                else ('channel=' ~ active.channel | urlencode) if active.channel else '' %}
+{% set all_url = '/?' ~ scope_param if scope_param else '/' %}
+{% set unread_url = '/?' ~ (scope_param ~ '&' if scope_param else '') ~ 'unread=1' %}
+{% set starred_url = '/?' ~ (scope_param ~ '&' if scope_param else '') ~ 'starred=1' %}
+{% block title %}{% if active.channel %}{{ channel_obj.title if channel_obj else '@' ~ active.channel }}{% elif active.folder %}{{ folder_label }}{% elif active.tag %}{{ tag_label }}{% elif active.q %}Search{% elif active.unread %}Unread{% elif active.starred %}Starred{% else %}All posts{% endif %} · tgreader{% endblock %}
+
+{% macro post_row(p) %}
+{#
+  A feed row opens in the READER COLUMN via the fragment route (`data-open`),
+  and stays a plain link to `/read/{id}` when JS is unavailable -- so the shell
+  degrades to a working 2-column reader rather than breaking.
+#}
+<article class="row {% if not p.is_read %}is-unread{% endif %}" data-post-id="{{ p.id }}"
+         data-open="{{ p.id }}" tabindex="0" role="button">
+  <div class="row-head">
+    <span class="dot" title="{% if p.is_read %}read{% else %}unread{% endif %}"></span>
+    <img class="avatar" src="{{ p.photo_url or '/static/avatar-placeholder.svg' }}"
+         alt="" width="20" height="20" loading="lazy"
+         onerror="this.src='/static/avatar-placeholder.svg'">
+    <span class="row-channel">{{ p.title }}{% if p.favorite %} <span class="fav" title="Favorite channel">♥</span>{% endif %}</span>
+    {% if p.is_starred %}<span class="star row-star" title="Starred post">★</span>{% endif %}
+    {{ ts(p.date, cls="row-time") }}
+  </div>
+  <p class="row-text">
+    {% if p.text %}{{ p.text[:200] }}{% if p.text | length > 200 %}…{% endif %}
+    {% elif 'unsupported' in p.media_kinds %}<span class="muted">[content the reader can’t show — open in Telegram]</span>
+    {% elif p.media_kinds %}<span class="muted">[{{ p.media_kinds | join(' + ') }}]</span>
+    {% else %}<span class="muted">[no text]</span>{% endif %}
+  </p>
+  <div class="row-meta">
+    {% if p.views %}<span>{{ p.views }} views</span>{% endif %}
+    {% if p.forwards %}<span>{{ p.forwards }} fwd</span>{% endif %}
+    {% if p.media_kinds %}<span>{{ p.media_kinds | join(', ') }}</span>{% endif %}
+  </div>
+</article>
+{% endmacro %}
+
+{% block feed %}
+<header class="feed-head">
+  {% if channel_obj and not active.q %}
+  {# Same reading view as a folder or tag; management is on the Settings card. #}
+  <div class="chan-head">
+    <img class="avatar avatar-lg" src="{{ channel_obj.photo_url or '/static/avatar-placeholder.svg' }}"
+         alt="" width="36" height="36"
+         onerror="this.src='/static/avatar-placeholder.svg'">
+    <div class="chan-head-text">
+      <h1>{% if channel_obj.starred %}<span class="fav" title="Favorite channel">♥</span> {% endif %}{{ channel_obj.title }}</h1>
+      <p class="feed-sub">@{{ channel_obj.handle }}</p>
+    </div>
+    <a class="btn btn-sm chan-settings" href="/manage/channel/{{ channel_obj.handle }}"
+       data-nav title="Folders, tags, favorite and classification">Channel settings</a>
+  </div>
+  {% else %}
+  <h1>
+    {% if active.q %}Search: “{{ active.q }}”
+    {% elif active.channel %}@{{ active.channel }}
+    {% elif active.folder %}Folder: {{ folder_label }}
+    {% elif active.tag %}Tag: {{ tag_label }}
+    {% elif active.unread %}Unread
+    {% elif active.starred %}Starred
+    {% else %}All posts{% endif %}
+  </h1>
+  {% endif %}
+  {% if scope_counts %}
+  <nav class="seg" aria-label="Which posts to show">
+    {% set show_all = not active.unread and not active.starred %}
+    <a class="seg-item {% if show_all %}is-on{% endif %}" href="{{ all_url }}" data-nav
+       {% if show_all %}aria-current="page"{% endif %}>All <span class="seg-n">{{ scope_counts.total }}</span></a>
+    <a class="seg-item {% if active.unread %}is-on{% endif %}" href="{{ unread_url }}" data-nav
+       {% if active.unread %}aria-current="page"{% endif %}>Unread <span class="seg-n"
+       {% if active.channel %}data-unread-scope="channel:{{ active.channel }}"
+       {% elif active.folder %}data-unread-scope="folder:{{ active.folder }}"
+       {% elif not active.tag %}data-unread-scope="total"{% endif %}>{{ scope_counts.unread }}</span></a>
+    <a class="seg-item {% if active.starred %}is-on{% endif %}" href="{{ starred_url }}" data-nav
+       {% if active.starred %}aria-current="page"{% endif %}>Starred <span class="seg-n"
+       {% if not scope_param %}data-starred-total{% endif %}>{{ scope_counts.starred }}</span></a>
+  </nav>
+  {% endif %}
+  <div class="feed-tools">
+    <form class="search" action="/" method="get" data-nav-form>
+      {% if active.folder %}<input type="hidden" name="folder" value="{{ active.folder }}">{% endif %}
+      {% if active.tag %}<input type="hidden" name="tag" value="{{ active.tag }}">{% endif %}
+      {% if active.unread %}<input type="hidden" name="unread" value="1">{% endif %}
+      {% if active.starred %}<input type="hidden" name="starred" value="1">{% endif %}
+      <input type="search" name="q" placeholder="Search…" value="{{ active.q or '' }}" autocomplete="off">
+    </form>
+    <button class="btn btn-sm" data-read-all="{% if active.channel %}{{ active.channel }}{% endif %}">Mark all read</button>
+  </div>
+  {% if not scope_counts %}<p class="feed-sub">{{ posts | length }} shown</p>{% endif %}
+</header>
+
+{% if posts %}
+  <div class="feed-list" id="feed">
+    {% for p in posts %}{{ post_row(p) }}{% endfor %}
+  </div>
+  <div class="feed-more">
+    <button class="btn" id="load-more"
+            data-folder="{{ active.folder or '' }}"
+            data-tag="{{ active.tag or '' }}"
+            data-channel="{{ active.channel or '' }}"
+            data-unread="{{ 1 if active.unread else 0 }}"
+            data-starred="{{ 1 if active.starred else 0 }}">Load more</button>
+  </div>
+{% else %}
+  <div class="empty">
+    {% if active.unread and scope_counts and scope_counts.total %}
+      <p>Nothing unread here.</p>
+      <p><a class="btn" href="{{ all_url }}" data-nav>Show all {{ scope_counts.total }} posts</a></p>
+    {% elif active.starred %}
+      <p>No starred posts here yet.</p>
+      <p class="muted">Star a post from the reader (☆ Star, or press s) to keep it here.</p>
+    {% else %}
+    <p>No posts match this view.</p>
+    {% endif %}
+    {% if stats.posts == 0 %}
+      <p class="muted">Add a channel to start reading:</p>
+      <p><a class="btn" href="/add" data-nav>Add channel</a></p>
+    {% endif %}
+  </div>
+{% endif %}
+{% endblock %}
+
+{% block reader %}
+  {% if posts %}
+    {# land on the newest post so the reader column is never empty on load #}
+    <div class="reader-empty" data-autoload="{{ posts[0].id }}">Loading&hellip;</div>
+  {% else %}
+    <div class="reader-empty"><p>Select a post to read it here.</p></div>
+  {% endif %}
+{% endblock %}

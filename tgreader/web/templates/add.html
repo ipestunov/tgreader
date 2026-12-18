@@ -1,0 +1,46 @@
+{% extends "_system.html" %}
+{% block title %}Add channel · tgreader{% endblock %}
+
+{% block heading %}Add a channel{% endblock %}
+{% block sub %}
+  Subscribing is done by the worker, not by this page — a Telegram session
+  cannot be shared between the reader and the ingest process. Your handle is
+  queued, picked up within seconds, then backfilled; that takes a minute or
+  two for a busy channel.
+{% endblock %}
+
+{% block system %}
+<div class="panel">
+  <form id="add-form" class="add-form">
+    <label for="handle">Channel handle</label>
+    <input id="handle" name="handle" type="text" placeholder="@example_channel"
+           autocomplete="off" required>
+    <button class="btn btn-primary" type="submit">Queue channel</button>
+  </form>
+  <p class="add-msg" id="add-msg" role="status"></p>
+</div>
+
+<div class="panel">
+  <h2>Queued</h2>
+  {% if pending %}
+    {# While anything is still moving, app.js re-fetches this page every few
+       seconds, so progress shows without a manual reload. #}
+    {% set in_progress = pending | selectattr('status', 'in', ['queued', 'backfilling']) | list %}
+    <table class="table" {% if in_progress %}data-live-refresh="4000"{% endif %}>
+      <thead><tr><th>Handle</th><th>Status</th><th>Note</th><th>Queued</th></tr></thead>
+      <tbody>
+        {% for row in pending %}
+          <tr>
+            <td>@{{ row.handle }}</td>
+            <td><span class="status status-{{ row.status }}">{{ row.status }}</span></td>
+            <td class="muted">{{ row.note or '' }}</td>
+            <td class="muted">{{ ts(row.added_at) }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">Nothing queued.</p>
+  {% endif %}
+</div>
+{% endblock %}

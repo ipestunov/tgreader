@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}{{ post.title }} · tgreader{% endblock %}
+
+{% block feed %}
+<header class="feed-head">
+  <a class="btn btn-sm" href="/">&larr; Back to feed</a>
+  <p class="feed-sub">Sequential read mode — this page is the full-article view.</p>
+</header>
+<div class="feed-list">
+  {% if next_unread %}
+    <a class="row" href="/read/{{ next_unread.id }}?auto=1">
+      <div class="row-head"><span class="row-channel">Next unread: {{ next_unread.title }}</span></div>
+      <p class="row-text">{{ (next_unread.text or '[no text]')[:200] }}</p>
+    </a>
+  {% else %}
+    <div class="row"><p class="row-text">Nothing unread.</p></div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block reader %}
+  {% include "_reader_body.html" %}
+{% endblock %}

@@ -1,0 +1,167 @@
+{% extends "_system.html" %}
+{% block title %}Diagnostics · tgreader{% endblock %}
+
+{% block heading %}Diagnostics{% endblock %}
+{% block sub %}
+  Everything here is local and read-only — nothing on this page talks to
+  Telegram. Generated {{ ts(d.generated_at, "datetime-tz") }}.
+{% endblock %}
+
+{% block system %}
+<section class="panel">
+  <h2>Quick check</h2>
+  <ul class="plain-list">
+    <li>Feed slow? Look at <strong>Services</strong> — a stopped worker looks exactly like a quiet channel.</li>
+    <li>Images missing? Look at <strong>Media queue</strong> failures.</li>
+    <li>Disk filling? <strong>Cache</strong> shows total and how close to the cap.</li>
+  </ul>
+</section>
+
+{# ---- cache ---- #}
+<section class="panel">
+  <h2>Cache</h2>
+  <div class="vitals">
+    <div class="vital">
+      <span class="vital-num">{{ d.cache.human_total }}</span>
+      <span class="vital-label">total cached media</span>
+    </div>
+    <div class="vital">
+      <span class="vital-num">{{ d.cache.media_files }}</span>
+      <span class="vital-label">media files ({{ d.cache.human_media }})</span>
+    </div>
+    <div class="vital">
+      <span class="vital-num">{{ d.cache.avatar_files }}</span>
+      <span class="vital-label">avatars ({{ d.cache.human_avatar }})</span>
+    </div>
+    <div class="vital">
+      <span class="vital-num">{{ d.cache.human_db }}</span>
+      <span class="vital-label">database</span>
+    </div>
+    <div class="vital">
+      <span class="vital-num">{{ d.cache.pct_of_cap }}%</span>
+      <span class="vital-label">of {{ d.cache.human_cap }} cap</span>
+    </div>
+    <div class="vital">
+      <span class="vital-num">{{ d.disk.human_free }}</span>
+      <span class="vital-label">disk free</span>
+    </div>
+  </div>
+  <div class="meter" title="{{ d.cache.human_total }} of {{ d.cache.human_cap }}">
+    <span style="width: {{ [d.cache.pct_of_cap, 100] | min }}%"></span>
+  </div>
+  <p class="hint">
+    Cache root: <code>{{ d.cache.root }}</code>. Entries expire after
+    {{ d.retention.retention_days }} days and are re-fetched from Telegram on
+    demand when an old post is opened.
+  </p>
+</section>
+
+{# ---- services ---- #}
+<section class="panel">
+  <h2>Services</h2>
+  <table class="table">
+    <tbody>
+      <tr>
+        <td>Ingest worker</td>
+        <td>
+          {% if d.worker.alive %}
+            <span class="pill pill-ok">running</span>
+          {% else %}
+            <span class="pill pill-bad">not running</span>
+          {% endif %}
+        </td>
+        <td class="muted">started {{ ts(d.worker.started, "datetime-tz", empty="unknown") }}</td>
+      </tr>
+      <tr>
+        <td>Flood wait</td>
+        <td>
+          {% if d.flood.in_cooldown %}
+            <span class="pill pill-bad">cooldown</span>
+          {% else %}
+            <span class="pill pill-ok">clear</span>
+          {% endif %}
+        </td>
+        <td class="muted">
+          {% if d.flood.in_cooldown %}{{ d.flood.seconds_remaining }}s remaining{% else %}no penalty{% endif %}
+        </td>
+      </tr>
+      <tr>
+        <td>Media queue</td>
+        <td>
+          {% if d.queue.pending %}
+            <span class="pill">{{ d.queue.pending }} pending</span>
+          {% else %}
+            <span class="pill pill-ok">empty</span>
+          {% endif %}
+        </td>
+        <td class="muted">{{ d.queue.failed }} failed</td>
+      </tr>
+    </tbody>
+  </table>
+  {% if d.queue.top_errors %}
+    <p class="hint">Recent media errors:</p>
+    <ul class="plain-list">
+      {% for err, count in d.queue.top_errors %}
+        <li>{{ count }}× {{ err }}</li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+</section>
+
+{# ---- channels ---- #}
+<section class="panel">
+  <h2>Channels</h2>
+  <table class="table">
+    <thead>
+      <tr><th>Channel</th><th>Posts</th><th>Unread</th><th>Last post</th><th>Avatar</th></tr>
+    </thead>
+    <tbody>
+      {% for c in d.channels %}
+        <tr>
+          <td>
+            <a href="/manage/channel/{{ c.handle }}" data-nav>{{ c.title }}</a>
+            {% if c.starred %} <span class="fav" title="Favorite channel">♥</span>{% endif %}
+            <span class="chan-handle">@{{ c.handle }}</span>
+          </td>
+          <td>{{ c.posts }}</td>
+          <td>{{ c.unread }}</td>
+          <td>
+            {% if c.days_since_post is none %}
+              <span class="pill pill-bad">never</span>
+            {% elif c.days_since_post > 7 %}
+              <span class="pill">{{ '%.1f' | format(c.days_since_post) }}d ago</span>
+            {% else %}
+              <span class="muted">{{ '%.2f' | format(c.days_since_post) }}d ago</span>
+            {% endif %}
+          </td>
+          <td>{% if c.has_avatar %}<span class="pill pill-ok">yes</span>{% else %}<span class="muted">placeholder</span>{% endif %}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+{# ---- retention ---- #}
+<section class="panel">
+  <h2>Retention</h2>
+  <div class="vitals">
+    <div class="vital">
+      <span class="vital-num">{{ d.retention.posts }}</span>
+      <span class="vital-label">posts cached</span>
+    </div>
+    <div class="vital">
+      <span class="vital-num">{{ d.retention.oldest_days }}d</span>
+      <span class="vital-label">oldest post</span>
+    </div>
+    <div class="vital">
+      <span class="vital-num">{{ d.retention.retention_days }}d</span>
+      <span class="vital-label">retention window</span>
+    </div>
+    <div class="vital">
+      <span class="vital-num">{{ d.stats.channels }}</span>
+      <span class="vital-label">channels</span>
+    </div>
+  </div>
+  <p class="hint">JSON: <a href="/api/diagnostics">/api/diagnostics</a></p>
+</section>
+{% endblock %}

@@ -1,0 +1,8 @@
+# Runtime dependencies (Python 3.12+; developed on 3.14).
+# On 3.14 tgcrypto has no wheel, so Telethon runs pure-Python: slower crypto,
+# correct behaviour (verified on 1.45.0).
+telethon>=1.45.0
+fastapi>=0.133.1
+uvicorn>=0.54.0
+jinja2>=3.1.6
+nh3>=0.3.7

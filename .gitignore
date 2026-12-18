@@ -1,0 +1,41 @@
+# ---- SECRETS: never commit ----
+.env
+*.session
+*.session-journal
+*.session-shm
+*.session-wal
+
+# ---- CREDENTIAL FILES ----
+*.pem
+*.key
+
+# ---- SPIKE OUTPUT (contains fetched channel content) ----
+spike/*/out/*.json
+spike/*/out/*.log
+
+# ---- PYTHON ----
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+
+# ---- LOCAL DB / MEDIA ----
+*.sqlite3
+# The on-disk media/avatar cache written by tgreader/media.py.
+# NOTE: the directory is `cache/`, not `media_cache/` -- the old entry let 16
+# real Telegram media files get committed, so name it exactly.
+cache/
+media_cache/
+# ---- LOCAL DATA ----
+reader.db
+reader.db-wal
+reader.db-shm
+.flood_ledger.json
+
+# service lock files
+.locks/
+
+# ---- LOCAL AGENT NOTES ----
+CLAUDE.local.md
+.claude/

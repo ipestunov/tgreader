@@ -1,0 +1,103 @@
+{% extends "_system.html" %}
+{% block title %}Manage · tgreader{% endblock %}
+
+{#
+  Settings. Tabs are plain links between pages rather than in-page tabs: each
+  target is its own route, so a tab is a real URL that can be bookmarked,
+  reloaded and linked to. The tab strip is rendered by _system.html.
+#}
+{% block heading %}Settings{% endblock %}
+{% block sub %}{{ stats.channels }} channels · {{ stats.posts }} posts · {{ stats.unread }} unread{% endblock %}
+
+{% block system %}
+{% if removed %}
+<p class="notice" role="status">Removed @{{ removed.handle }}: {{ removed.posts }} post(s)
+   and {{ removed.freed or '0 B' }} of cached media and pictures deleted.</p>
+{% endif %}
+<section class="panel">
+  <div class="panel-head"><h2>Add a channel</h2></div>
+  <p class="hint">Adding from the web runs a backfill in the ingest worker. For a first
+     backfill on a large channel, prefer the CLI so you can watch it.</p>
+  <pre>python -m tgreader.cli add-channel @handle --backfill-days 30</pre>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Channels</h2></div>
+  <table class="table">
+    <thead><tr><th>Channel</th><th>Folders</th><th>Unread</th><th>Last post</th><th>Favorite</th></tr></thead>
+    <tbody>
+      {% for c in channels %}
+      <tr>
+        <td><a href="/manage/channel/{{ c.handle }}" data-nav>{{ c.title }}</a>
+            <div class="chan-handle">@{{ c.handle }}</div></td>
+        <td>{{ channel_folders.get(c.handle, []) | join(', ') or '—' }}</td>
+        <td>{{ c.unread if c.unread is defined else '' }}</td>
+        <td>{{ ts(c.last_post_at) }}</td>
+        <td>
+          <button class="btn btn-sm {% if c.starred %}btn-primary{% endif %}" data-favorite="{{ c.handle }}"
+                  data-on="{{ 'true' if c.starred else 'false' }}"
+                  aria-label="Favorite @{{ c.handle }}">{% if c.starred %}♥{% else %}♡{% endif %}</button>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="panel" id="folders">
+  <div class="panel-head"><h2>Folders</h2></div>
+  <p class="hint">Folders group channels in the sidebar. Put a channel in a folder from its card: click it in the Channels list above.</p>
+  <form class="inline-form" data-create="folder">
+    {# maxlength counts UTF-16 units (a flag is 4); "2" silently cut 🇦🇲 to 🇦.
+       The server caps the icon at FOLDER_ICON_MAX code points. #}
+    <input type="text" name="icon" placeholder="🗂" maxlength="32" autocomplete="off" class="input-icon" aria-label="Icon (optional emoji)">
+    <input type="text" name="name" placeholder="Folder name" autocomplete="off" required>
+    <button class="btn btn-sm btn-primary" type="submit">Create</button>
+  </form>
+  <ul class="plain-list">
+    {% for f in folders %}
+      {# Rename swaps the row for the inline form below (app.js). The slug is
+         shown because it stays the same: links to /?folder=<slug> keep working. #}
+      <li class="taxonomy-row" data-folder-row>
+        <span class="folder-view">{{ f.icon or '▸' }} <strong>{{ f.name }}</strong> <span class="chan-handle">{{ f.slug }}</span>
+          · {{ f.channel_count }} channel(s)</span>
+        <span class="row-actions">
+          <button class="btn btn-sm" type="button" data-rename-open>Rename</button>
+          <button class="btn btn-sm btn-ghost" data-delete="folder" data-slug="{{ f.slug }}" data-name="{{ f.name }}">Delete</button>
+        </span>
+        <form class="inline-form folder-rename" data-rename-folder="{{ f.slug }}" hidden>
+          <input type="text" name="icon" value="{{ f.icon or '' }}" placeholder="🗂" maxlength="32"
+                 autocomplete="off" class="input-icon" aria-label="Icon (optional emoji)">
+          <input type="text" name="name" value="{{ f.name }}" maxlength="60" required
+                 autocomplete="off" aria-label="Folder name">
+          <button class="btn btn-sm btn-primary" type="submit">Save</button>
+          <button class="btn btn-sm" type="button" data-rename-cancel>Cancel</button>
+        </form>
+      </li>
+    {% endfor %}
+    {% if not folders %}<li class="hint">No folders yet.</li>{% endif %}
+  </ul>
+</section>
+
+<section class="panel" id="tags">
+  <div class="panel-head"><h2>Tags</h2></div>
+  <form class="inline-form" data-create="tag">
+    <input type="text" name="name" placeholder="Tag name" autocomplete="off" required>
+    <button class="btn btn-sm btn-primary" type="submit">Create</button>
+  </form>
+  <ul class="plain-list">
+    {% for t in tags %}
+      <li class="taxonomy-row"><strong>{{ t.name }}</strong> <span class="chan-handle">{{ t.slug }}</span>
+          · {{ t.channel_count }} channel(s)
+          <button class="btn btn-sm btn-ghost" data-delete="tag" data-slug="{{ t.slug }}" data-name="{{ t.name }}">Delete</button></li>
+    {% endfor %}
+    {% if not tags %}<li class="hint">No tags yet. The Suggest classification button on a channel card will propose some.</li>{% endif %}
+  </ul>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>RSS feeds</h2></div>
+  <p class="hint">Not built yet (Phase 2). This section will list per-channel,
+     per-folder and aggregate feed URLs.</p>
+</section>
+{% endblock %}

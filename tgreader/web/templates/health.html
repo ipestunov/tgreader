@@ -1,0 +1,50 @@
+{% extends "_system.html" %}
+{% block title %}Channel health · tgreader{% endblock %}
+
+{% block heading %}Channel health{% endblock %}
+{% set computed = rows | map(attribute='computed_at') | select | max if rows else none %}
+{% block sub %}
+  Noise and dead detection from the last 30 days. Flags are informational —
+  nothing is unfollowed or deleted automatically.
+  {% if computed %}Recomputed hourly by the worker; last run {{ ts(computed, "datetime-tz") }}.{% endif %}
+{% endblock %}
+
+{% block system %}
+{% if rows and rows[0].verdict %}
+<section class="panel">
+<table class="table">
+  <thead>
+    <tr>
+      <th>Channel</th><th>Posts</th><th>Per day</th><th>Burst</th>
+      <th>Reposts</th><th>Noise</th><th>Dead</th><th>Verdict</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for r in rows %}
+    <tr>
+      <td>
+        <a href="/manage/channel/{{ r.handle }}" data-nav>{{ r.title }}</a>
+        {% if r.starred %}<span class="fav" title="Favorite channel">♥</span>{% endif %}
+        {% if r.pinned %}<span class="badge">pinned</span>{% endif %}
+        <div class="chan-handle">@{{ r.handle }}</div>
+      </td>
+      <td>{{ r.posts or 0 }}</td>
+      <td>{{ '%.1f'|format(r.posts_per_day or 0) }}</td>
+      <td>{{ '%.1f'|format(r.burst_ratio or 0) }}</td>
+      <td>{{ '%.0f'|format((r.duplicate_ratio or 0) * 100) }}%</td>
+      <td><span class="score score-noise">{{ '%.0f'|format(r.noise_score or 0) }}</span></td>
+      <td><span class="score score-dead">{{ '%.0f'|format(r.dead_score or 0) }}</span></td>
+      <td><span class="verdict verdict-{{ r.verdict }}">{{ r.verdict }}</span></td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</section>
+{% else %}
+<div class="empty">
+  <p>No health data yet.</p>
+  <p class="sub">Run the stats rollup to populate this page:</p>
+  <pre>python -m tgreader.stats</pre>
+</div>
+{% endif %}
+{% endblock %}

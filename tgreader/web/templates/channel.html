@@ -1,0 +1,149 @@
+{% extends "_system.html" %}
+{% block title %}{{ channel.title }} · Settings · tgreader{% endblock %}
+
+{#
+  Channel card: everything you can change about one channel. It lives under
+  Settings → Channels and spans the feed and reader columns. Reading the
+  channel happens in the normal feed + reader view (the nav links there), so
+  this page carries no post list of its own.
+#}
+{% block heading %}Settings{% endblock %}
+{% block sub %}{{ stats.channels }} channels · {{ stats.posts }} posts · {{ stats.unread }} unread{% endblock %}
+
+{% block system %}
+<div class="channel-card" data-handle="{{ channel.handle }}">
+  <p class="card-back"><a href="/manage" data-nav>← All channels</a></p>
+
+  <section class="panel">
+    <div class="chan-head">
+      <img class="avatar avatar-lg" src="{{ channel.photo_url or '/static/avatar-placeholder.svg' }}"
+           alt="" width="40" height="40"
+           onerror="this.src='/static/avatar-placeholder.svg'">
+      <div class="chan-head-text">
+        <h2>{{ channel.title }}</h2>
+        <p class="feed-sub">
+          @{{ channel.handle }} ·
+          {{ channel.participants_count or '?' }} subscribers ·
+          {{ unread }} unread · last post {{ ts(channel.last_post_at, "date") }}
+          {% if channel.is_private %} · private{% endif %}
+        </p>
+      </div>
+    </div>
+    {% if channel.about %}<p class="channel-about">{{ channel.about }}</p>{% endif %}
+    <div class="card-actions">
+      {# Favorite = the channel (`channels.starred`, always in the digest);
+         a star is for single posts, in the reader. #}
+      <button class="btn btn-fav {% if channel.starred %}is-on{% endif %}" data-favorite="{{ channel.handle }}"
+              data-on="{{ 'true' if channel.starred else 'false' }}" data-label="long"
+              title="Favorite channels show a ♥ and every post goes into the daily digest">
+        {% if channel.starred %}♥ Favorite{% else %}♡ Favorite{% endif %}
+      </button>
+      <button class="btn" data-read-all="{{ channel.handle }}">Mark all read</button>
+      <a class="btn" href="/?channel={{ channel.handle }}" data-nav>Open posts</a>
+      <a class="btn" href="/read?channel={{ channel.handle }}">Read oldest unread →</a>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Folders</h2></div>
+    <div class="chip-row">
+      {% for f in folders %}
+        <button class="chip {% if f.slug in assigned_folders %}is-on{% endif %}"
+                data-folder="{{ f.slug }}">{{ f.icon or '▸' }} {{ f.name }}</button>
+      {% endfor %}
+      <form class="inline-form" data-create="folder" data-handle="{{ channel.handle }}">
+        <input type="text" name="name" placeholder="new folder…" autocomplete="off" required>
+        <button class="btn btn-sm" type="submit">Add</button>
+      </form>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Tags</h2></div>
+    <div class="chip-row">
+      {% for t in all_tags %}
+        <button class="chip {% if t.slug in assigned_tags %}is-on{% endif %}"
+                data-tag="{{ t.slug }}">{{ t.name }}</button>
+      {% endfor %}
+      <form class="inline-form" data-newtag>
+        <input type="text" name="tag" placeholder="new tag…" autocomplete="off">
+        <button class="btn btn-sm" type="submit">Add</button>
+      </form>
+      {% if not all_tags %}<span class="hint">No tags yet.</span>{% endif %}
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Classification</h2>
+      <button class="btn btn-primary" id="suggest-btn" data-handle="{{ channel.handle }}">
+        Suggest classification
+      </button>
+    </div>
+    <p class="hint">
+      Suggestions are just proposals — nothing is applied until you approve each one.
+      A new pass replaces the pending list; dismissed labels are never proposed again.
+    </p>
+
+    <div id="suggest-status" class="suggest-status" hidden></div>
+
+    {% if suggestions %}
+    <ul class="suggest-list" id="suggest-list">
+      {% for s in suggestions %}
+      {% set ev = s.evidence | fromjson %}
+      <li class="suggest-item" data-id="{{ s.id }}">
+        <div class="suggest-line">
+          <span class="suggest-kind">{{ s.kind }}</span>
+          <span class="suggest-value" title="{{ ev.label or s.value }}">{{ ev.label or s.value }}</span>
+          {% if s.is_new_tag %}<span class="badge badge-new">new</span>{% endif %}
+          <span class="suggest-conf">{{ '%.0f'|format(s.confidence * 100) }}%</span>
+          <span class="spacer"></span>
+          <button class="btn btn-sm btn-primary" data-apply="{{ s.id }}">Apply</button>
+          <button class="btn btn-sm" data-dismiss="{{ s.id }}">Dismiss</button>
+        </div>
+        {% if ev.reason %}<p class="suggest-reason">{{ ev.reason }}</p>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="hint" id="suggest-empty">No pending suggestions. Press the button to generate some.</p>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>History</h2></div>
+    {# While a request is moving, app.js re-fetches this page every few seconds. #}
+    <p class="hint" {% if backfill and backfill.status in ('queued', 'running') %}data-live-refresh="4000"{% endif %}>
+      {{ post_count }} post(s) cached{% if oldest %}, oldest from {{ ts(oldest.date, "date") }}{% endif %}.
+      New channels are backfilled 30 days; load older posts here.
+      {% if backfill %}
+        <br>Last request: {{ backfill.days }} days ·
+        <span class="status status-{{ backfill.status }}">{{ backfill.status }}</span>
+        {% if backfill.note %}· {{ backfill.note }}{% endif %}
+      {% endif %}
+    </p>
+    <form class="inline-form" data-backfill="{{ channel.handle }}">
+      <label for="backfill-days">Load posts from the last</label>
+      <input id="backfill-days" name="days" type="number" min="31" max="3650" step="1"
+             value="{{ backfill.days if backfill and backfill.days > 30 else 90 }}" required>
+      <span>days</span>
+      <button class="btn btn-sm" type="submit"
+              {% if backfill and backfill.status in ('queued', 'running') %}disabled{% endif %}>Backfill</button>
+    </form>
+    <p class="add-msg" id="backfill-msg" role="status"></p>
+  </section>
+
+  <section class="panel panel-danger">
+    <div class="panel-head">
+      <h2>Remove channel</h2>
+      <button class="btn btn-danger" data-remove-channel="{{ channel.handle }}"
+              data-title="{{ channel.title }}">Remove channel</button>
+    </div>
+    <p class="hint">
+      Deletes its {{ post_count }} cached post(s), their downloaded media and the
+      channel picture, and drops it from folders and tags. Nothing changes on
+      Telegram. You can add it again later; the last 30 days are backfilled.
+    </p>
+  </section>
+</div>
+{% endblock %}

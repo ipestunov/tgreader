@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="40" height="40" role="img" aria-label="Channel">
+  <rect width="40" height="40" rx="20" fill="#2a2f3a"/>
+  <circle cx="20" cy="15.5" r="6" fill="#5a616e"/>
+  <path d="M8 36c0-6.6 5.4-12 12-12s12 5.4 12 12z" fill="#5a616e"/>
+</svg>
